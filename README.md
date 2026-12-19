@@ -1,5 +1,9 @@
 ## Mumbai Local ticketing operations
 
+**[View the live Grafana dashboard](https://backpack-skilled-flight.ngrok-free.dev)** · No installation or sign-in required. If ngrok shows a welcome page, select **Visit Site**. The dashboard refreshes every five seconds while the demo host is online.
+
+### Run locally
+
 [Open the live operations dashboard](http://127.0.0.1:13100/d/rail-ops/mumbai-local-ticketing-operations?from=now-15m&to=now&refresh=5s&theme=dark&kiosk) with the local demo running, or [use Grafana on Docker Compose](http://localhost:3000/d/rail-ops/mumbai-local-ticketing-operations?theme=dark&kiosk). Use the [fixed commuter site](http://127.0.0.1:18200) to generate traffic in the local demo.
 
 ![Ticketing operations in Grafana](comparison/operations.png)
