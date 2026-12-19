@@ -16,3 +16,4 @@ scrape_configs:
     scrape_timeout: 1s
     static_configs:
       - targets: ["booking-service:8001", "payment-service:8003"]
+        labels: {version: after}

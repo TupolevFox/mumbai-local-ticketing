@@ -1,3 +1,11 @@
+## Mumbai Local ticketing operations
+
+[Open the live operations dashboard](http://127.0.0.1:13100/d/rail-ops/mumbai-local-ticketing-operations?from=now-15m&to=now&refresh=5s&theme=dark&kiosk) with the local demo running, or [use Grafana on Docker Compose](http://localhost:3000/d/rail-ops/mumbai-local-ticketing-operations?theme=dark&kiosk). Use the [fixed commuter site](http://127.0.0.1:18200) to generate traffic in the local demo.
+
+![Ticketing operations in Grafana](comparison/operations.png)
+
+The dashboard uses only the ticketing targets labeled `version="after"`. The two reporting sources are Booking and Payment. Cards show process totals except for the live notification queue. The time picker controls the charts. With no gateway traffic, latency has gaps. The dashed line shows the five-second soft deadline. Initial provider errors remain visible after recovery.
+
 > **Reliability fixes** · [Replay the four faults against both versions and view Grafana](comparison/README.md). The incident demo below is retained for the baseline checkout only.
 
 # Observability Hackathon 2026 - Track 3 Starter Kit
