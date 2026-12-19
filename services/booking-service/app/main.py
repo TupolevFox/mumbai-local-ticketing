@@ -4,9 +4,11 @@ Run:  uvicorn app.main:app --port 8001 --reload
 Docs: http://localhost:8001/docs
 """
 import uuid
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from fastapi import Response
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from . import config
+from . import config, incident_metrics
 from .errors import (AppError, app_error_handler, validation_error_handler,
                      unhandled_error_handler)
 from .logging_setup import correlation_id_var, setup_logging
@@ -26,9 +28,16 @@ async def correlation_middleware(request: Request, call_next):
     correlation_id_var.set(cid)
     log.info("request %s %s", request.method, request.url.path)
     response = await call_next(request)
+    if request.url.path.startswith("/api/v1/bookings") and response.status_code in (409, 422):
+        incident_metrics.responses.labels(str(response.status_code)).inc()
     response.headers["X-Correlation-Id"] = cid
     log.info("response %s", response.status_code)
     return response
+
+
+@app.get("/metrics", include_in_schema=False)
+def incident_metrics_export():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/health", tags=["health"])

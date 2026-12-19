@@ -6,6 +6,8 @@ Docs: http://localhost:8003/docs
 import uuid
 from contextlib import asynccontextmanager
 
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from fastapi import Response
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from . import config, db
@@ -45,6 +47,11 @@ async def correlation_middleware(request: Request, call_next):
     response.headers["X-Correlation-Id"] = cid
     log.info("response %s", response.status_code)
     return response
+
+
+@app.get("/metrics", include_in_schema=False)
+def incident_metrics_export():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/health", tags=["health"])

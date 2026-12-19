@@ -6,6 +6,7 @@ import logging
 from decimal import Decimal
 
 import httpx
+from . import incident_metrics as signals
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
@@ -125,15 +126,22 @@ def process_payment(
     gateway_url = config.GATEWAY_URL.rstrip("/") + "/charge"
 
     try:
-        response = httpx.post(
-            gateway_url,
-            json={"bookingId": booking_id, "amount": float(amount)},
-            headers={"X-Correlation-Id": cid},
-            timeout=config.GATEWAY_TIMEOUT_SECONDS,
-        )
+        with signals.duration.time():
+            response = httpx.post(
+                gateway_url,
+                json={"bookingId": booking_id, "amount": float(amount)},
+                headers={"X-Correlation-Id": cid},
+                timeout=config.GATEWAY_TIMEOUT_SECONDS,
+            )
         response.raise_for_status()
         gateway_body = response.json()
     except (httpx.HTTPError, ValueError) as exc:
+        cause = "other"
+        if isinstance(exc, httpx.TimeoutException):
+            cause = "timeout"
+        elif isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 503:
+            cause = "503"
+        signals.errors.labels(cause).inc()
         log.warning("Payment gateway unavailable: %s", type(exc).__name__)
         body = {
             "code": "PAYMENT_GATEWAY_UNAVAILABLE",

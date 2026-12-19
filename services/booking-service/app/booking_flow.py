@@ -14,6 +14,7 @@ import logging
 import uuid
 from datetime import timedelta
 
+from . import incident_metrics as signals
 from . import clients, clock, config, db, rules
 from .errors import AppError, error_body
 
@@ -98,6 +99,7 @@ def pay_with_idempotency(booking_id: str, idem_key: str, path: str) -> tuple[int
     existing = db.idem_begin(idem_key, booking_id, req_hash, clock.now())
     if existing is not None:
         rules.check_idempotent_repeat(existing["request_hash"], existing["status"], req_hash)
+        signals.replays.inc()
         log.info("idempotent replay: returning saved response",
                  extra={"bookingId": booking_id, "idempotencyKey": idem_key,
                         "savedStatus": existing["response_code"]})
@@ -152,6 +154,8 @@ def pay(booking_id: str, idem_key: str) -> dict:
         # already released the hold. A real system would refund automatically.
         db.release_pay_lock(booking_id, idem_key, clock.now())
         db.mark_expired(booking_id, clock.now(), _stale_before(clock.now()))
+        signals.refunds.inc()
+        signals.refund_inr.inc(float(b["amount"]))
         log.error("REFUND_REQUIRED: paid but seats could not be confirmed (%s)", rej.code,
                   extra={"bookingId": booking_id, "paymentId": payment_id})
         raise AppError(409, "HOLD_EXPIRED",
@@ -173,9 +177,12 @@ def pay(booking_id: str, idem_key: str) -> dict:
     log.info("booking confirmed", extra={"bookingId": booking_id, "status": rules.CONFIRMED})
 
     # Step 4: notification is best effort and cannot undo the booking.
-    clients.notify(booking_id, "BOOKING_CONFIRMED",
+    signals.confirmed.inc()
+    delivered = clients.notify(booking_id, "BOOKING_CONFIRMED",
                    f"Booking {booking_id} confirmed for seats {', '.join(b['seats'])}",
                    b["customer_email"])
+    if not delivered:
+        signals.missed.inc()
     return _view(db.get_booking(booking_id))
 
 

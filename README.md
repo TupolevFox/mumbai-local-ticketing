@@ -1,3 +1,5 @@
+> **Incident baseline** · [Run the fault demo and open Grafana](docs/incidents.md). This branch adds instrumentation and a provisioned dashboard. The original starter instructions follow below.
+
 # Observability Hackathon 2026 - Track 3 Starter Kit
 
 ## Mumbai Local Tracker: end-to-end observability for ticketing and payments
