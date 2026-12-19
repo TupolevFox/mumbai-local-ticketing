@@ -135,7 +135,7 @@ def notify(booking_id: str, kind: str, message: str, recipient: str) -> bool:
         resp = _post("notification", f"{config.NOTIFICATION_SERVICE_URL}{API}/notifications",
                      {"bookingId": booking_id, "type": kind, "message": message,
                       "recipient": recipient},
-                     config.SERVICE_TIMEOUT_SECONDS)
+                     config.SERVICE_TIMEOUT_SECONDS, {"Idempotency-Key": f"{booking_id}:{kind}"})
     except AppError:
         log.warning("notification not recorded (service down); booking unaffected",
                     extra={"bookingId": booking_id, "type": kind})
@@ -144,3 +144,12 @@ def notify(booking_id: str, kind: str, message: str, recipient: str) -> bool:
         log.warning("notification answered %s; booking unaffected", resp.status_code,
                     extra={"bookingId": booking_id, "type": kind})
     return resp.is_success
+
+
+def protect_checkout(booking_id, event_id, seats):
+    response = _post("seat", f"{config.SEAT_SERVICE_URL}{API}/seats/checkout",
+                     _seat_body(booking_id, event_id, seats), config.SERVICE_TIMEOUT_SECONDS)
+    if response.status_code == 409:
+        raise AppError(409, "HOLD_EXPIRED", "Seats expired before payment. No charge attempted.")
+    if not response.is_success or response.json().get("protected") is not True:
+        raise AppError(503, "SEAT_SERVICE_UNAVAILABLE", "Cannot protect seats. No charge attempted.")

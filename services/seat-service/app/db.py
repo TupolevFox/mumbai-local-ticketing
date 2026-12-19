@@ -139,3 +139,14 @@ def expire_holds(now: datetime) -> int:
             .values(status=AVAILABLE, booking_id=None, hold_expires_at=None))
     with engine.begin() as conn:
         return conn.execute(stmt).rowcount
+
+
+def protect_checkout(event_id, seat_nos, booking_id, now, until):
+    """Only the live owner's entire selection may enter checkout. Never shorten a hold."""
+    from sqlalchemy import case
+    expiry = seats.c.hold_expires_at
+    stmt = (update(seats)
+            .where(_these_seats(event_id, seat_nos), seats.c.booking_id == booking_id,
+                   seats.c.status == HELD, expiry > now)
+            .values(hold_expires_at=case((expiry < until, until), else_=expiry)))
+    return _all_or_nothing(stmt, len(seat_nos))

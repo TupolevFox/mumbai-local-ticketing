@@ -1,4 +1,4 @@
-> **Incident baseline** · [Run the fault demo and open Grafana](docs/incidents.md). This branch adds instrumentation and a provisioned dashboard. The original starter instructions follow below.
+> **Reliability fixes** · [Replay the four faults against both versions and view Grafana](comparison/README.md). The incident demo below is retained for the baseline checkout only.
 
 # Observability Hackathon 2026 - Track 3 Starter Kit
 

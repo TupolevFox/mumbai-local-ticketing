@@ -10,7 +10,7 @@ from . import incident_metrics as signals
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from . import config
+from . import config, gateway
 from .db import engine
 from .errors import AppError
 from .logging_setup import correlation_id_var
@@ -123,18 +123,8 @@ def process_payment(
         raise AppError(409, body["code"], body["message"])
 
     cid = correlation_id_var.get()
-    gateway_url = config.GATEWAY_URL.rstrip("/") + "/charge"
-
     try:
-        with signals.duration.time():
-            response = httpx.post(
-                gateway_url,
-                json={"bookingId": booking_id, "amount": float(amount)},
-                headers={"X-Correlation-Id": cid},
-                timeout=config.GATEWAY_TIMEOUT_SECONDS,
-            )
-        response.raise_for_status()
-        gateway_body = response.json()
+        gateway_body = gateway.charge(booking_id, amount, cid)
     except (httpx.HTTPError, ValueError) as exc:
         cause = "other"
         if isinstance(exc, httpx.TimeoutException):
@@ -143,6 +133,13 @@ def process_payment(
             cause = "503"
         signals.errors.labels(cause).inc()
         log.warning("Payment gateway unavailable: %s", type(exc).__name__)
+        if not (isinstance(exc, httpx.HTTPStatusError) and gateway.rejected(exc.response)):
+            # Preserve the booking uniqueness fence if a charge may have committed.
+            signals.unknown.inc()
+            with engine.begin() as conn:
+                conn.execute(text("UPDATE payments SET status='UNKNOWN' WHERE booking_id=:id"),
+                             {"id": booking_id})
+            raise AppError(503, "PAYMENT_UNCERTAIN", "Payment pending reconciliation. Do not pay again.")
         body = {
             "code": "PAYMENT_GATEWAY_UNAVAILABLE",
             "message": "Payment gateway is unavailable",

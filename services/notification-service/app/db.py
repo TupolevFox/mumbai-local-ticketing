@@ -37,3 +37,9 @@ def check_connection() -> bool:
     """Used by scripts/db/check_db.py and by you while learning."""
     with engine.connect() as conn:
         return conn.execute(text("SELECT 1")).scalar() == 1
+
+
+class DeliveryReceipt(Base):
+    __tablename__ = "delivery_receipts"
+    key = Column(String(160), primary_key=True)
+    notification_id = Column(Integer, nullable=False)

@@ -67,3 +67,14 @@ def release(body: SeatRequest):
 @router.post("/seats/expire-holds", summary="Run the BR2 expiry sweep now (the background job also runs it)")
 def expire_holds():
     return rules.expire_holds()
+
+
+@router.post("/seats/checkout", include_in_schema=False)
+def checkout(body: SeatRequest):
+    from datetime import timedelta
+    from ..errors import AppError
+    now = rules._now()
+    if not db.protect_checkout(body.eventId, body.seats, body.bookingId,
+                               now, now + timedelta(seconds=20)):
+        raise AppError(409, "HOLD_EXPIRED", "Seat hold lost before payment")
+    return {"protected": True}

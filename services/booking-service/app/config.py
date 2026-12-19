@@ -23,6 +23,6 @@ SERVICE_TIMEOUT_SECONDS = float(os.getenv("SERVICE_TIMEOUT_SECONDS", "3"))
 # Timeout for the call to Payment. Must be LONGER than Payment's own gateway
 # timeout (GATEWAY_TIMEOUT_SECONDS), otherwise Booking gives up while Payment
 # may still succeed.
-PAYMENT_TIMEOUT_SECONDS = float(os.getenv("PAYMENT_TIMEOUT_SECONDS", "8"))
+PAYMENT_TIMEOUT_SECONDS = float(os.getenv("PAYMENT_TIMEOUT_SECONDS", "16"))
 # A payment lock older than this is treated as abandoned (e.g. the process crashed mid-payment).
 PAY_LOCK_TTL_SECONDS = int(os.getenv("PAY_LOCK_TTL_SECONDS", "60"))

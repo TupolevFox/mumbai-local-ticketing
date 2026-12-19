@@ -63,6 +63,10 @@ class FakeServices:
                 for s in seats:
                     self.seat_owner[(event, s)] = booking
                 return httpx.Response(200, json={"bookingId": booking, "status": "HELD"})
+            if action == "checkout":
+                if any(self.seat_owner.get((event, s)) != booking for s in seats):
+                    return httpx.Response(409, json={"code": "HOLD_EXPIRED"})
+                return httpx.Response(200, json={"protected": True})
             if action == "confirm":
                 if self.seat_confirm_reject:
                     return httpx.Response(409, json={"code": "HOLD_EXPIRED", "message": "expired"})

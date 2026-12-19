@@ -40,3 +40,9 @@ CREATE TABLE IF NOT EXISTS idempotency_keys (
   updated_at    DATETIME     NOT NULL,
   PRIMARY KEY (idem_key)
 );
+
+CREATE TABLE IF NOT EXISTS confirmation_outbox (
+    booking_id VARCHAR(36) PRIMARY KEY,
+    due DATETIME NOT NULL,
+    attempt INTEGER NOT NULL DEFAULT 0
+);

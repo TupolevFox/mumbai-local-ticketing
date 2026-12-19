@@ -16,7 +16,27 @@ from .logging_setup import correlation_id_var, setup_logging
 SERVICE_NAME = "booking-service"
 log = setup_logging(SERVICE_NAME)
 
-app = FastAPI(title="Booking Service", version="1.0.0")
+import asyncio
+from contextlib import asynccontextmanager, suppress
+from . import delivery, db
+
+
+@asynccontextmanager
+async def lifespan(app):
+    if not config.DB_URL:
+        yield
+        return
+    db.get_engine()
+    task = asyncio.create_task(delivery.run())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="Booking Service", version="1.0.0", lifespan=lifespan)
 app.add_exception_handler(AppError, app_error_handler)
 app.add_exception_handler(RequestValidationError, validation_error_handler)
 app.add_exception_handler(Exception, unhandled_error_handler)

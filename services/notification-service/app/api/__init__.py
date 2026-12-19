@@ -4,7 +4,8 @@ Endpoints:
     POST /api/v1/notifications              -> record a notification
     GET  /api/v1/notifications/{bookingId}  -> list notifications for a booking
 """
-from fastapi import APIRouter
+from fastapi import APIRouter, Header
+from sqlalchemy.exc import IntegrityError
 from pydantic import BaseModel, Field
 
 from .. import db
@@ -42,19 +43,34 @@ def _to_out(row: db.Notification) -> NotificationOut:
 
 
 @router.post("", status_code=201)
-def create_notification(body: NotificationCreate):
+def create_notification(body: NotificationCreate, idempotency_key: str | None = Header(None)):
     if not validate_type(body.type):
         raise AppError(400, "VALIDATION_ERROR", "type must be a non-empty string up to 64 chars")
 
     session = db.SessionLocal()
     try:
+        key = f"{body.bookingId}:{body.type}" if idempotency_key else None
+        if key:
+            receipt = session.get(db.DeliveryReceipt, key)
+            if receipt:
+                return {"notificationId": receipt.notification_id}
         row = db.Notification(
             booking_id=body.bookingId,
             type=body.type,
             message=body.message,
         )
         session.add(row)
-        session.commit()
+        session.flush()
+        if key:
+            session.add(db.DeliveryReceipt(key=key, notification_id=row.id))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            receipt = session.get(db.DeliveryReceipt, key) if key else None
+            if receipt:
+                return {"notificationId": receipt.notification_id}
+            raise
         session.refresh(row)
 
         # "Sending" the notification = logging it. No real email/SMS, by design (out of scope).

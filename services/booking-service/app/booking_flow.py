@@ -137,6 +137,9 @@ def pay(booking_id: str, idem_key: str) -> dict:
 
     # Step 1: charge. On any failure the booking stays HELD and can be paid again.
     try:
+        if (b["hold_expires_at"] - now).total_seconds() <= 20:
+            clients.protect_checkout(booking_id, b["event_id"], b["seats"])
+            signals.protected.inc()
         payment = clients.charge(booking_id, b["amount"], idem_key)
     except AppError as exc:
         db.release_pay_lock(booking_id, idem_key, clock.now())
@@ -178,10 +181,8 @@ def pay(booking_id: str, idem_key: str) -> dict:
 
     # Step 4: notification is best effort and cannot undo the booking.
     signals.confirmed.inc()
-    delivered = clients.notify(booking_id, "BOOKING_CONFIRMED",
-                   f"Booking {booking_id} confirmed for seats {', '.join(b['seats'])}",
-                   b["customer_email"])
-    if not delivered:
+    from . import delivery
+    if not delivery.deliver(b):
         signals.missed.inc()
     return _view(db.get_booking(booking_id))
 

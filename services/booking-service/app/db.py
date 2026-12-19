@@ -7,7 +7,7 @@ Every state change is ONE conditional UPDATE (... WHERE status='HELD' ...).
 If it changes 0 rows, someone else got there first. This is what makes the
 state machine safe when two requests arrive at the same moment.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import (Column, DateTime, ForeignKey, Index, Integer, MetaData,
                         Numeric, String, Table, Text, create_engine, delete,
@@ -149,7 +149,10 @@ def mark_confirmed(booking_id: str, idem_key: str, payment_id: str | None, now: 
             .values(status="CONFIRMED", payment_id=payment_id,
                     pay_lock=None, pay_locked_at=None, updated_at=now))
     with get_engine().begin() as conn:
-        return conn.execute(stmt).rowcount == 1
+        if conn.execute(stmt).rowcount != 1:
+            return False
+        conn.execute(insert(outbox).values(booking_id=booking_id, due=now + timedelta(seconds=5)))
+        return True
 
 
 def mark_cancelled(booking_id: str, now: datetime, stale_before: datetime) -> bool:
@@ -238,3 +241,29 @@ def idem_drop(idem_key: str) -> None:
     """Forget a key whose request failed with a retryable error (e.g. 503)."""
     with get_engine().begin() as conn:
         conn.execute(delete(idempotency_keys).where(idempotency_keys.c.idem_key == idem_key))
+
+
+# Created alongside bookings by metadata.create_all on both SQLite and MySQL.
+outbox = Table("confirmation_outbox", metadata,
+               Column("booking_id", String(36), primary_key=True),
+               Column("due", DateTime, nullable=False, index=True),
+               Column("attempt", Integer, nullable=False, default=0))
+
+
+def pending_notices(now):
+    with get_engine().connect() as conn:
+        count = conn.scalar(select(func.count()).select_from(outbox))
+        due = conn.execute(select(outbox).where(outbox.c.due <= now)
+                           .order_by(outbox.c.due).limit(20)).all()
+        return count, due
+
+
+def finish_notice(booking_id):
+    with get_engine().begin() as conn:
+        return conn.execute(delete(outbox).where(outbox.c.booking_id == booking_id)).rowcount
+
+
+def defer_notice(booking_id, due):
+    with get_engine().begin() as conn:
+        conn.execute(update(outbox).where(outbox.c.booking_id == booking_id)
+                     .values(due=due, attempt=outbox.c.attempt + 1))
